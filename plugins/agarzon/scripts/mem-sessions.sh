@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
 # Share Claude Code transcripts across machines, so a session started on one
-# machine is `claude --resume`-able on another. Rides the Syncthing dir that
-# already carries the claude-mem exports — no daemon, no server, no API key.
-#
-# claude-mem syncs distilled observations; this syncs the resumable transcript.
+# machine is `claude --resume`-able on another. Rides Syncthing — no daemon,
+# no server, no API key.
 #
 # One writer per file: every machine writes only
 # its own $SHARED/<device>/ subtree, and filenames are session UUIDs, so two
