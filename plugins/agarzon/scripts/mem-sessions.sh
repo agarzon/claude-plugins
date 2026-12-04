@@ -1,11 +1,9 @@
 #!/usr/bin/env bash
 # Share Claude Code transcripts across machines, so a session started on one
-# machine is `claude --resume`-able on another. Rides the Syncthing dir that
-# already carries the claude-mem exports — no daemon, no server, no API key.
+# machine is `claude --resume`-able on another. Rides Syncthing — no daemon,
+# no server, no API key.
 #
-# claude-mem syncs distilled observations; this syncs the resumable transcript.
-#
-# One writer per file, same invariant as mem-sync.sh: every machine writes only
+# One writer per file: every machine writes only
 # its own $SHARED/<device>/ subtree, and filenames are session UUIDs, so two
 # machines can never name the same file. Peer transcripts are recorded in
 # $STATE/sessions.imported/ and never re-published, which is what stops a
@@ -47,7 +45,7 @@ case "${1:-}" in
       n=$((n + 1))
     done < <(cd "$PROJECTS" && find . -name '*.jsonl' -mtime -"$DAYS" | sed 's|^\./||')
 
-    # ponytail: retention mirrors mem-sync.sh — without it the share only grows
+    # ponytail: without retention the share only grows
     # (138MB of local transcripts today). Ceiling: a machine offline longer than
     # the window loses those sessions. Widen DAYS if that bites.
     find "$MINE" -name '*.jsonl' -mtime +"$DAYS" -delete 2>/dev/null || true
