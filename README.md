@@ -154,16 +154,14 @@ reports anything the running build would refuse.
 `allowed-tools` in a skill's frontmatter is a **command**-only key; adding it to a
 `SKILL.md` makes the skill fail to load with `Execute skill: <name>`.
 
-## claude-mem sync
+## claude-mem export and import
 
-claude-mem stores its memory in a local SQLite database per machine, so each
-machine accumulates its own history and none of them ever see each other's.
-These hooks close that gap without a server.
+claude-mem stores its memory in a local SQLite database per machine. These
+scripts move it between databases by hand, to merge one machine's history into
+another.
 
 | File | Role |
 |---|---|
-| `hooks/hooks.json` | `SessionStart` → import peers · `Stop` → publish own new rows |
-| `scripts/mem-sync.sh` | the hook entry point: `export` \| `import` |
 | `scripts/mem-export.sh` | DB → `/api/import` payload. `--since <epoch>` for incremental |
 | `scripts/mem-import.sh` | chunked, ordered, resumable import. `--dry-run` does an FK check without sending |
 
@@ -175,32 +173,17 @@ summaries then fail the foreign key, jamming that peer's import permanently.
 Each side relinks on the way in, so the two machines disagreeing about the label
 is harmless. `--dry-run` cannot catch this: its FK check is payload-internal.
 
-Data travels as JSON in `~/General/claude-mem-sync/<device>.json` over
-[Syncthing](https://syncthing.net/) — **never git**, this repo is public. Set
-`CLAUDE_MEM_SYNC_DIR` to point elsewhere.
-
-**One writer per file** is what makes this safe: a machine only ever writes its
-own `<device>.json`, so no two machines touch the same file and
-`.sync-conflict-*` cannot happen. Device name comes from
-`CLAUDE_MEM_CLOUD_SYNC_DEVICE_NAME`, else claude-mem's settings, else `hostname -s`.
+Payloads hold your memory: keep them out of git, this repo is public.
 
 Export reads SQLite directly rather than claude-mem's read API, which caps out
 near 200 rows and rewrites session ids such that its own output fails the
 foreign key on re-import. Import goes through the worker's `POST /api/import`
 so dedupe, transactions and FTS triggers stay the vendor's problem.
 
-Sync never blocks a session: every path exits 0 and problems go to
-`~/.claude-mem/logs/mem-sync.log`.
-
-**Accepted ceilings.** Append-only — deletions and title/project edits do not
-propagate. Identical work done on two machines survives twice, because dedupe
-keys on session id and those differ per machine. Only one summary per session
-survives an import. Embeddings never sync; Chroma is local per machine.
-
-### One-time consolidation
-
-To seed machines that have been drifting apart, bypass the hooks and merge
-snapshots by hand:
+**Accepted ceilings.** Identical work done on two machines survives twice,
+because dedupe keys on session id and those differ per machine. Only one summary
+per session survives an import. Embeddings are not carried; Chroma is local per
+machine.
 
 ```sh
 mem-export.sh --db <snapshot>.db --out peer.json
@@ -210,15 +193,5 @@ mem-import.sh peer.json
 
 Take snapshots with `sqlite3 <db> ".backup <out>"` — the database is WAL-mode
 with a live writer, so `cp` can capture a torn state.
-
-Then **seed the watermark on each machine** so the first `Stop` hook publishes
-only new work instead of re-shipping the history the machines already share:
-
-```sh
-date +%s000 > ~/.claude-mem/mem-sync.watermark
-```
-
-Skip this and the first export publishes every row the machine holds — correct,
-but a needlessly large first sync that every peer then re-imports and skips.
 
 See [`docs/design.md`](docs/design.md) for the full design and rationale.
