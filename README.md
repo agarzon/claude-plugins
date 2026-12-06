@@ -101,6 +101,8 @@ prompts ‹ 4 5 6 7 8 9 10 11 [12] › 12/12
 - **5h / 7d.** The colour is the usage projected at the window's reset from the last
   30 min of pace: orange from 75 %, red from 90 %. Red shows when it reaches 100 %.
   In the window's first hour (first day for 7d) the colour follows the % used instead.
+  Each reading is also written to `~/.claude/statusline/.usage-cache.json` for the
+  Herdr Agent Usage mod's weekly forecast.
 - **Cache.** The main conversation's prompt cache lives 1 h from its last request. Toast
   and sound at 10 min left and when it goes cold.
 - **Cold-send guard.** Once the cache is cold and the context is 50k or more, your next

@@ -65,3 +65,34 @@ test('in the first hour of the window the colour follows the % used, not a proje
   expect((await ui.find({ type: 'Text', text: /^\d+%$/ }))?.props.color).toBe('success')
   expect((await ui.find({ type: 'Text', text: /^[@⚠]/ }))?.text).toMatch(/^@/)
 })
+
+test('each reading goes to the statusline usage cache, only the windows present', async ($, on) => {
+  const { files } = world(on, { HOME: '/home/me' })
+  await $.session.start({ cwd: '/w', surface: 'terminal', isInteractive: true })
+  await $.session.measure({ context, rateLimits: [{ kind: 'seven_day', percentUsed: 41.6, resetsAt: at(84 * HOUR) }, { kind: 'spend_limit', percentUsed: 5 }], changed: ['rateLimits'] })
+  expect(JSON.parse(files.get('/home/me/.claude/statusline/.usage-cache.json') ?? 'null')).toEqual({ sevenDay: 42, sevenDayResets: 84 * HOUR })
+
+  await $.session.measure({ context, rateLimits: [{ kind: 'five_hour', percentUsed: 30, resetsAt: at(2.5 * HOUR) }, { kind: 'seven_day', percentUsed: 43, resetsAt: at(84 * HOUR) }], changed: ['rateLimits'] })
+  expect(JSON.parse(files.get('/home/me/.claude/statusline/.usage-cache.json') ?? 'null')).toEqual({ fiveHour: 30, fiveHourResets: 2.5 * HOUR, sevenDay: 43, sevenDayResets: 84 * HOUR })
+})
+
+test('a reading without a 5h or 7d window leaves the usage cache as it was', async ($, on) => {
+  const { files } = world(on, { HOME: '/home/me' })
+  await $.session.start({ cwd: '/w', surface: 'terminal', isInteractive: true })
+  await $.session.measure({ context, rateLimits: [{ kind: 'seven_day', percentUsed: 43, resetsAt: at(84 * HOUR) }], changed: ['rateLimits'] })
+  const good = files.get('/home/me/.claude/statusline/.usage-cache.json')
+
+  await $.session.measure({ context, rateLimits: [{ kind: 'spend_limit', percentUsed: 5 }], changed: ['rateLimits'] })
+  await $.session.measure({ context, rateLimits: [], changed: ['rateLimits'] })
+  expect(files.get('/home/me/.claude/statusline/.usage-cache.json')).toBe(good)
+})
+
+test('a failed cache write leaves the band as it was', async ($, on) => {
+  const { failing } = world(on, { HOME: '/home/me' })
+  failing.add('fs.write')
+  await $.session.start({ cwd: '/w', surface: 'terminal', isInteractive: true })
+  await $.session.measure({ context, rateLimits: [{ kind: 'five_hour', percentUsed: 30, resetsAt: at(2.5 * HOUR) }], changed: ['rateLimits'] })
+
+  const ui = await $.ui.mount({ plugin: 'agarzon', surface: 'terminal', ...BAND })
+  expect((await ui.find({ type: 'Text', text: /^\d+%$/ }))?.text).toBe('30%')
+})

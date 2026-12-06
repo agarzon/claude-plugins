@@ -119,6 +119,11 @@ export function world(on: On, env: Record<string, string>, files = new Map<strin
     return { text: e.text }
   })
   on('session.id', () => ({ value: 'sid' }))
+  on('fs.write', (_$, e) => {
+    if (failing.has('fs.write')) return { deny: 'EACCES' }
+    files.set(e.path, e.text)
+    return { value: undefined }
+  })
   on('fs.read', (_$, e) => {
     const text = files.get(e.path)
     return text === undefined ? { deny: 'ENOENT' } : { value: text }
